@@ -164,6 +164,27 @@ public abstract class CartesianChartTestBase : BunitContext {
         };
     }
 
+    /// <summary>
+    ///     Runs <paramref name="frame" /> 50 times per attempt and returns the fewest bytes this thread allocated in any of three attempts.
+    /// </summary>
+    /// <remarks>
+    ///     Allocation on every frame shows up in every attempt. Shared runtime pools that a busy parallel run trims are refilled by
+    ///     whichever thread rents next, which can land once on the measured thread, so a single attempt is not proof of a leak.
+    /// </remarks>
+    protected static long MinAllocatedBytes(Action frame) {
+        var fewest = long.MaxValue;
+        for (var attempt = 0; attempt < 3 && fewest > 0; attempt++) {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 50; i++) {
+                frame();
+            }
+
+            fewest = Math.Min(fewest, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+
+        return fewest;
+    }
+
     protected static SKSurface NewSurface() {
         var surface = SKSurface.Create(new SKImageInfo(SurfaceWidth, SurfaceHeight))!;
         surface.Canvas.Clear(SKColors.White);
