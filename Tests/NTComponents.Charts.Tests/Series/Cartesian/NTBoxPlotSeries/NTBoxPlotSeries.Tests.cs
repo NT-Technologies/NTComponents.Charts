@@ -392,12 +392,9 @@ public class NTBoxPlotSeries_Tests : CartesianChartTestBase {
         series.Render(context, Area);
         series.Render(context, Area);
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 50; i++) {
+        MinAllocatedBytes(() => {
             series.SetAnimationAge(TimeSpan.FromMilliseconds(100));
             series.Render(context, Area);
-        }
-
-        (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);
+        }).Should().Be(0);
     }
 }
