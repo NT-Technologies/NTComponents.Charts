@@ -340,15 +340,9 @@ public class NTXAxisOptions<TData, TAxisType> : NTAxisOptions<TData>, INTXAxis<T
             return;
         }
 
-        var firstTick = Math.Ceiling(min / spacing) * spacing;
-        var epsilon = spacing / 10000.0;
-
-        for (var tick = firstTick; tick <= max + epsilon; tick += spacing) {
-            if (tick < min - epsilon) {
-                continue;
-            }
-
-            _cachedTicks.Add(new AxisTick(tick, FormatLabel(ToLabelValue(tick), false)));
+        // A label format coarser than the spacing (N0 across 0 to 1) repeats labels, so widen the spacing until they differ.
+        while (!TryAddLinearTicks(min, max, spacing) && spacing < Math.Abs(max - min)) {
+            spacing = NextNiceSpacing(spacing);
         }
 
         if (_cachedTicks.Count == 0) {
@@ -624,6 +618,32 @@ public class NTXAxisOptions<TData, TAxisType> : NTAxisOptions<TData>, INTXAxis<T
         };
 
         return nice * magnitude;
+    }
+
+    // Fills the ticks at multiples of spacing; returns false as soon as two neighbors share a label.
+    private bool TryAddLinearTicks(double min, double max, double spacing) {
+        _cachedTicks.Clear();
+
+        // Each tick is index * spacing rounded to the spacing's digits, so float error never reaches the label (0.15000000000000002).
+        var digits = Math.Clamp(-(int)Math.Floor(Math.Log10(spacing)), 0, 15);
+        for (var i = Math.Ceiling(min / spacing); i * spacing <= max + (spacing / 10000.0); i++) {
+            var tick = Math.Round(i * spacing, digits);
+            var label = FormatLabel(ToLabelValue(tick), false);
+            if (_cachedTicks.Count > 0 && _cachedTicks[^1].Label == label) {
+                return false;
+            }
+
+            _cachedTicks.Add(new AxisTick(tick, label));
+        }
+
+        return true;
+    }
+
+    // The next step in the 1, 2, 5, 10 sequence.
+    private static double NextNiceSpacing(double spacing) {
+        var magnitude = Math.Pow(10, Math.Floor(Math.Log10(spacing)));
+        var residual = Math.Round(spacing / magnitude);
+        return (residual < 2 ? 2 : residual < 5 ? 5 : 10) * magnitude;
     }
 
     private object ToLabelValue(double scaledValue) {
