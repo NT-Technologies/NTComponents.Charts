@@ -13,6 +13,7 @@
 		 style="width: 100%; height: 100%; @(_renderedCanvasStyle = CanvasStyle)">
 		@RenderCanvas
 	</div>
+	@RenderLabelTooltip
 	@if (AllowExport || IsXPanEnabled || IsYPanEnabled || IsXZoomEnabled || IsYZoomEnabled) {
 		<div class="nt-chart-buttons">
 			@if (AllowExport) {

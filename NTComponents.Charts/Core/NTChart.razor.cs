@@ -433,6 +433,7 @@ public partial class NTChart<TData> : NTDisposableComponentBase, IChart<TData> w
     private long _lastUiRefreshTimestamp;
     private long _lastInteractionTimestamp;
     private IComponent? _skiaView;
+    private NTChartLabelTooltip? _labelTooltip;
     private bool _viewReady;
     private bool _drawQueued;
     private bool _drawRequested;
@@ -1186,8 +1187,6 @@ public partial class NTChart<TData> : NTDisposableComponentBase, IChart<TData> w
         _annotationDashEffect?.Dispose();
         _extensionPaint?.Dispose();
         _extensionFont?.Dispose();
-        _labelTooltipPaint?.Dispose();
-        _labelTooltipFont?.Dispose();
         base.Dispose(disposing);
     }
 
@@ -1580,7 +1579,7 @@ public partial class NTChart<TData> : NTDisposableComponentBase, IChart<TData> w
             _useFrameRangeCache = false;
         }
 
-        RenderLabelTooltip(context);
+        _labelTooltip?.Show(LastMousePosition is null ? null : _hoveredAxisLabel);
         SyncLegendScrollRegion();
 
         if (settleLegend && LastPlotArea.Width > 0) {

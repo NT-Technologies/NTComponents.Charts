@@ -10,7 +10,6 @@ namespace NTComponents.Charts.Tests.ChartCore;
 ///     text in a tooltip.
 /// </summary>
 public class NTAxisOptions_LongLabels_Tests : ChartTestBase {
-    private static readonly SKColor TooltipColor = SKColor.Parse("#123456");
 
     private static Pt[] Categories(int count, int nameLength) =>
         [.. Enumerable.Range(0, count).Select(i => new Pt($"{i} {string.Join(' ', Enumerable.Repeat("Vertebrae", nameLength / 10))}", i, 10m + i))];
@@ -129,23 +128,26 @@ public class NTAxisOptions_LongLabels_Tests : ChartTestBase {
         data.Select(p => p.Name).Should().Contain(label!.Value.Text);
     }
 
+    private static AngleSharp.Dom.IElement LabelTooltip(IRenderedComponent<NTChart<Pt>> chart) => chart.Find("nt-chart-tooltip.nt-chart-tooltip-plain");
+
     [Fact]
-    public async Task HoveringAShortenedLabel_ShowsAPlainTooltip() {
-        ThemeColors["InverseSurface"] = "#123456";
+    public async Task HoveringAShortenedLabel_OpensAPlainTopLayerTooltipWithTheFullText() {
         var chart = RenderChart(CategoryChart(Categories(30, 80)));
         using var surface = await Paint(chart);
-        var point = FindShortenedXLabel(chart)!.Value.Point;
+        var label = FindShortenedXLabel(chart)!.Value;
 
-        await Move(chart, point.X, point.Y);
+        await Move(chart, label.Point.X, label.Point.Y);
         await Paint(chart, surface: surface);
-        using var bitmap = Bitmap(surface);
+        var tooltip = LabelTooltip(chart);
 
-        BoundsOf(bitmap, TooltipColor, 4).Should().NotBeNull();
+        tooltip.HasAttribute("data-open").Should().BeTrue();
+        tooltip.GetAttribute("popover").Should().Be("manual");
+        tooltip.GetAttribute("data-variant").Should().Be("plain");
+        tooltip.TextContent.Should().Be(label.Text);
     }
 
     [Fact]
     public async Task HoveringALabelShownInFull_ShowsNoTooltip() {
-        ThemeColors["InverseSurface"] = "#123456";
         var chart = RenderChart(CategoryChart(Categories(4, 10)));
         using var surface = await Paint(chart);
         var labelBand = PlotArea(chart).Bottom + 10;
@@ -153,14 +155,12 @@ public class NTAxisOptions_LongLabels_Tests : ChartTestBase {
         FindShortenedXLabel(chart).Should().BeNull();
         await Move(chart, Width / 2d, labelBand);
         await Paint(chart, surface: surface);
-        using var bitmap = Bitmap(surface);
 
-        BoundsOf(bitmap, TooltipColor, 4).Should().BeNull();
+        LabelTooltip(chart).HasAttribute("data-open").Should().BeFalse();
     }
 
     [Fact]
     public async Task MovingOffAShortenedLabel_HidesTheTooltip() {
-        ThemeColors["InverseSurface"] = "#123456";
         var chart = RenderChart(CategoryChart(Categories(30, 80)));
         using var surface = await Paint(chart);
         var point = FindShortenedXLabel(chart)!.Value.Point;
@@ -169,9 +169,9 @@ public class NTAxisOptions_LongLabels_Tests : ChartTestBase {
 
         await Move(chart, Width / 2d, 20);
         await Paint(chart, surface: surface);
-        using var bitmap = Bitmap(surface);
 
-        BoundsOf(bitmap, TooltipColor, 4).Should().BeNull();
+        LabelTooltip(chart).HasAttribute("data-open").Should().BeFalse();
+        LabelTooltip(chart).TextContent.Should().BeEmpty();
     }
 
     [Fact]

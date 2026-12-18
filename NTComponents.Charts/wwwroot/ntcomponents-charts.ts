@@ -216,3 +216,95 @@ export function initializeChart(element: HTMLElement | null, dotNetHelper: Chart
         }
     };
 }
+
+/** Distance (CSS px) between a tooltip and the viewport edge, and between a rich tooltip and the pointer. */
+const VIEWPORT_MARGIN = 8;
+const RICH_OFFSET = 16;
+
+/**
+ * Places a tooltip of the given size next to the pointer, in viewport coordinates. A rich tooltip sits above and right of
+ * the pointer and flips left or below when the viewport has no room; a plain tooltip is centered above it and flips below.
+ * The result is then kept inside the viewport.
+ */
+export function placeTooltip(variant: string, x: number, y: number, width: number, height: number, viewportWidth: number, viewportHeight: number): [number, number] {
+    let left: number;
+    let top: number;
+    if (variant === 'plain') {
+        left = x - (width / 2);
+        top = y - height - 12;
+        if (top < VIEWPORT_MARGIN) {
+            top = y + 20;
+        }
+    }
+    else {
+        left = x + RICH_OFFSET;
+        top = y - RICH_OFFSET - height;
+        if (left + width > viewportWidth - VIEWPORT_MARGIN) {
+            left = x - RICH_OFFSET - width;
+        }
+        if (top < VIEWPORT_MARGIN) {
+            top = y + RICH_OFFSET;
+        }
+    }
+
+    const clamp = (value: number, size: number, extent: number): number => Math.max(VIEWPORT_MARGIN, Math.min(value, extent - VIEWPORT_MARGIN - size));
+    return [clamp(left, width, viewportWidth), clamp(top, height, viewportHeight)];
+}
+
+/**
+ * A chart tooltip shown in the top layer, so no chart edge, overflow or stacking context clips it. Blazor renders its content
+ * and sets data-open; this element opens the popover and follows the pointer over its chart's canvas.
+ */
+if (typeof customElements !== 'undefined' && !customElements.get('nt-chart-tooltip')) {
+    customElements.define('nt-chart-tooltip', class extends HTMLElement {
+        static observedAttributes = ['data-open'];
+        private controller: AbortController | null = null;
+        private resize: ResizeObserver | null = null;
+        private x = 0;
+        private y = 0;
+
+        connectedCallback(): void {
+            this.controller = new AbortController();
+            this.closest('.nt-chart')?.querySelector('.nt-chart-canvas-host')?.addEventListener('mousemove', event => {
+                const pointer = event as MouseEvent;
+                this.x = pointer.clientX;
+                this.y = pointer.clientY;
+                this.place();
+            }, { signal: this.controller.signal });
+            // New content changes the size, which can need a flip.
+            this.resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => this.place());
+            this.resize?.observe(this);
+            this.attributeChangedCallback();
+        }
+
+        disconnectedCallback(): void {
+            this.controller?.abort();
+            this.resize?.disconnect();
+            this.setOpen(false);
+        }
+
+        attributeChangedCallback(): void {
+            if (this.isConnected) {
+                this.setOpen(this.hasAttribute('data-open'));
+                this.place();
+            }
+        }
+
+        private setOpen(open: boolean): void {
+            if (typeof this.showPopover !== 'function' || this.matches(':popover-open') === open) {
+                return;
+            }
+            open ? this.showPopover() : this.hidePopover();
+        }
+
+        private place(): void {
+            if (!this.hasAttribute('data-open')) {
+                return;
+            }
+            const viewport = document.documentElement;
+            const [left, top] = placeTooltip(this.dataset['variant'] ?? 'rich', this.x, this.y, this.offsetWidth, this.offsetHeight, viewport.clientWidth, viewport.clientHeight);
+            this.style.left = `${left}px`;
+            this.style.top = `${top}px`;
+        }
+    });
+}

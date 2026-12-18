@@ -6,8 +6,6 @@ namespace NTComponents.Charts.Tests.ChartCore;
 
 public class NTTooltip_Tests : ChartTestBase {
     private static readonly SKColor Magenta = new(255, 0, 255);
-    private static readonly SKColor Blue = new(0, 0, 255);
-    private static readonly SKColor Green = new(0, 170, 0);
 
     private static RenderFragment NoAxes() => Combine(XAxis<double>(p => p.X, Args(("Visible", false))), YAxis(Args(("Visible", false))));
 
@@ -16,7 +14,7 @@ public class NTTooltip_Tests : ChartTestBase {
     private IRenderedComponent<NTChart<Pt>> TooltipChart(IDictionary<string, object>? tooltip = null, IDictionary<string, object>? series = null, Action<ComponentParameterCollectionBuilder<NTChart<Pt>>>? configure = null) =>
         RenderChart(Combine(NoAxes(), Tooltip(tooltip), Recording("a", hit: Hit, extra: series ?? Args(("Title", "Revenue")))), configure);
 
-    private async Task<SKBitmap> HoverAndPaint(IRenderedComponent<NTChart<Pt>> chart, double x, double y, int height = Height) {
+    private static async Task<SKBitmap> HoverAndPaint(IRenderedComponent<NTChart<Pt>> chart, double x, double y, int height = Height) {
         using var surface = await Paint(chart, height: height);
         await Move(chart, x, y);
         await Paint(chart, height: height, surface: surface);
@@ -96,33 +94,46 @@ public class NTTooltip_Tests : ChartTestBase {
         builder.CloseComponent();
     };
 
-    // ---------- visibility ----------
+    // ---------- top-layer element ----------
+
+    private static AngleSharp.Dom.IElement Popup(IRenderedComponent<NTChart<Pt>> chart) => chart.Find("nt-chart-tooltip.nt-chart-tooltip-rich");
 
     [Fact]
-    public async Task Tooltip_IsDrawnOnlyWhileAPointIsHovered() {
+    public async Task Tooltip_OpensOnlyWhileAPointIsHovered() {
         var chart = TooltipChart();
         using var surface = await Paint(chart);
-        using var idle = Bitmap(surface);
-        BoundsOf(idle, Magenta).Should().BeNull();
+        Popup(chart).HasAttribute("data-open").Should().BeFalse();
 
         await Move(chart, 300, 150);
         await Paint(chart, surface: surface);
-        using var hovered = Bitmap(surface);
-        BoundsOf(hovered, Magenta).Should().NotBeNull();
+        Popup(chart).HasAttribute("data-open").Should().BeTrue();
 
         await Fire(chart, h => h.MouseLeave());
         await Paint(chart, surface: surface);
-        using var left = Bitmap(surface);
-        BoundsOf(left, Magenta).Should().BeNull();
+        Popup(chart).HasAttribute("data-open").Should().BeFalse();
+        Popup(chart).Children.Should().BeEmpty();
     }
 
     [Fact]
-    public async Task DisabledTooltip_DrawsNothing() {
+    public async Task Tooltip_IsATopLayerPopoverOutsideTheCanvasSoTheChartEdgesCannotClipIt() {
+        var chart = TooltipChart();
+
+        using var bitmap = await HoverAndPaint(chart, 600, 20);
+        var popup = Popup(chart);
+
+        popup.GetAttribute("popover").Should().Be("manual");
+        popup.GetAttribute("role").Should().Be("tooltip");
+        popup.Closest(".nt-chart-canvas-host").Should().BeNull();
+        BoundsOf(bitmap, Magenta).Should().BeNull("nothing of the tooltip is painted on the canvas");
+    }
+
+    [Fact]
+    public async Task DisabledTooltip_StaysClosed() {
         var chart = TooltipChart(Args(("Enabled", false)));
 
         using var bitmap = await HoverAndPaint(chart, 300, 150);
 
-        BoundsOf(bitmap, Magenta).Should().BeNull();
+        Popup(chart).HasAttribute("data-open").Should().BeFalse();
         chart.Instance.HoveredSeries.Should().NotBeNull("hover itself is independent of the tooltip");
     }
 
@@ -133,101 +144,73 @@ public class NTTooltip_Tests : ChartTestBase {
 
         using var bitmap = await HoverAndPaint(chart, 300, 150);
 
-        BoundsOf(bitmap, Magenta).Should().BeNull();
+        Popup(chart).HasAttribute("data-open").Should().BeFalse();
+    }
+
+    // ---------- markup ----------
+
+    [Fact]
+    public async Task Markup_ShowsTheHeaderThenEachLineWithItsKeyLabelAndValue() {
+        var chart = TooltipChart();
+
+        using var bitmap = await HoverAndPaint(chart, 300, 150);
+        var popup = Popup(chart);
+
+        popup.QuerySelector(".nt-chart-tooltip-header")!.TextContent.Should().Be("1");
+        var line = popup.QuerySelectorAll(".nt-chart-tooltip-line").Should().ContainSingle().Subject;
+        line.QuerySelector(".nt-chart-tooltip-key")!.GetAttribute("style").Should().Contain("rgb(255 0 0 / 1)");
+        line.QuerySelector(".nt-chart-tooltip-label")!.TextContent.Should().Be("Revenue: ");
+        line.QuerySelector(".nt-chart-tooltip-value")!.TextContent.Should().Be("40");
     }
 
     [Fact]
     public async Task SelectorContent_ReplacesTheDefaultPayload() {
-        var custom = new TooltipInfo { Header = null, Lines = [new TooltipLine { Label = "A", Value = "1", Color = SKColors.Lime }, new TooltipLine { Label = "B", Value = "2", Color = SKColors.Cyan }] };
+        var custom = new TooltipInfo { Header = null, Lines = [new TooltipLine { Label = "A", Value = "1", Color = SKColors.Lime }, new TooltipLine { Label = "B", Value = "2", Color = SKColors.Cyan.WithAlpha(128) }] };
         Func<NTSeriesTooltipContext<Pt>, TooltipInfo> selector = _ => custom;
         var chart = TooltipChart(series: Args(("TooltipInfoSelector", selector)));
 
         using var bitmap = await HoverAndPaint(chart, 300, 150);
-        var bounds = BoundsOf(bitmap, Magenta)!.Value;
+        var popup = Popup(chart);
 
-        // Two 20px lines, no header, 12px block padding on each side.
-        (bounds.Bottom - bounds.Top).Should().BeCloseTo(64, 2);
-        BoundsOf(bitmap, SKColors.Lime, 10, bounds).Should().NotBeNull("each line shows its color swatch");
-        BoundsOf(bitmap, SKColors.Cyan, 10, bounds).Should().NotBeNull();
-    }
-
-    // ---------- positioning ----------
-
-    [Fact]
-    public async Task Position_SitsAboveAndRightOfThePointerBySixteenPixels() {
-        var chart = TooltipChart();
-
-        using var bitmap = await HoverAndPaint(chart, 200, 150);
-        var bounds = BoundsOf(bitmap, Magenta)!.Value;
-
-        bounds.Left.Should().BeCloseTo(216, 2);
-        bounds.Bottom.Should().BeCloseTo(134, 2);
-        // 12 padding + 20 header + 4 gap + 20 line + 12 padding.
-        (bounds.Bottom - bounds.Top).Should().BeCloseTo(68, 2);
+        popup.QuerySelector(".nt-chart-tooltip-header").Should().BeNull();
+        popup.QuerySelectorAll(".nt-chart-tooltip-value").Select(v => v.TextContent).Should().Equal("1", "2");
+        popup.QuerySelectorAll(".nt-chart-tooltip-key").Select(k => k.GetAttribute("style")).Should().Equal(
+            "background-color: rgb(0 255 0 / 1);", "background-color: rgb(0 255 255 / 0.502);");
     }
 
     [Fact]
-    public async Task Position_FlipsToTheLeftOfThePointerNearTheRightEdge() {
-        var chart = TooltipChart();
+    public async Task ShowSeriesLabels_False_ShowsOnlyTheValue() {
+        var chart = TooltipChart(Args(("ShowSeriesLabels", false)));
 
-        using var bitmap = await HoverAndPaint(chart, 600, 150);
-        var bounds = BoundsOf(bitmap, Magenta)!.Value;
+        using var bitmap = await HoverAndPaint(chart, 300, 150);
 
-        bounds.Right.Should().BeCloseTo(584, 2);
-        bounds.Right.Should().BeLessThan(Width - 8);
+        Popup(chart).QuerySelector(".nt-chart-tooltip-label").Should().BeNull();
+        Popup(chart).QuerySelector(".nt-chart-tooltip-value")!.TextContent.Should().Be("40");
     }
 
     [Fact]
-    public async Task Position_FlipsBelowThePointerNearTheTopEdge() {
+    public async Task RepaintingTheSameHover_DoesNotRerenderTheTooltip() {
         var chart = TooltipChart();
+        using var surface = await HoverAndPaint(chart, 200, 150);
+        var tooltip = chart.FindComponent<NTTooltip<Pt>>();
+        var renders = tooltip.RenderCount;
 
-        using var bitmap = await HoverAndPaint(chart, 200, 40);
-        var bounds = BoundsOf(bitmap, Magenta)!.Value;
+        await Move(chart, 210, 155);
+        await Paint(chart);
+        await Paint(chart);
 
-        bounds.Top.Should().BeCloseTo(56, 2);
-    }
-
-    [Fact]
-    public async Task Position_ScalesWithDensityAndPointerTracksTheMouse() {
-        var chart = TooltipChart();
-        await chart.InvokeAsync(() => chart.Instance.OnNativeViewportChanged(true, 2f));
-
-        using var bitmap = await HoverAndPaint(chart, 100, 100);
-        var bounds = BoundsOf(bitmap, Magenta)!.Value;
-
-        // Pointer is (200,200) device pixels; offset is 16 * density.
-        bounds.Left.Should().BeCloseTo(232, 3);
-        bounds.Bottom.Should().BeCloseTo(168, 3);
-        (bounds.Bottom - bounds.Top).Should().BeCloseTo(136, 4);
-    }
-
-    [Fact]
-    public async Task Position_FollowsThePointerBetweenFrames() {
-        var chart = TooltipChart();
-        using var surface = await Paint(chart);
-        await Move(chart, 200, 150);
-        await Paint(chart, surface: surface);
-        using var first = Bitmap(surface);
-
-        await Move(chart, 260, 170);
-        await Paint(chart, surface: surface);
-        using var second = Bitmap(surface);
-
-        var a = BoundsOf(first, Magenta)!.Value;
-        var b = BoundsOf(second, Magenta)!.Value;
-        (b.Left - a.Left).Should().BeCloseTo(60, 2);
-        (b.Bottom - a.Bottom).Should().BeCloseTo(20, 2);
+        tooltip.RenderCount.Should().Be(renders, "the browser follows the pointer; only new content re-renders");
     }
 
     // ---------- colors ----------
 
     [Fact]
-    public async Task Background_DefaultsToTheChartTooltipColor() {
+    public async Task Colors_DefaultToTheChartTooltipThemeColors() {
         var chart = TooltipChart();
 
         using var bitmap = await HoverAndPaint(chart, 200, 150);
 
-        BoundsOf(bitmap, Magenta).Should().NotBeNull();
+        Popup(chart).GetAttribute("style").Should().Be("background-color: var(--nt-color-surface-container); color: var(--nt-color-on-surface-variant);");
     }
 
     [Fact]
@@ -236,124 +219,38 @@ public class NTTooltip_Tests : ChartTestBase {
 
         using var bitmap = await HoverAndPaint(chart, 200, 150);
 
-        BoundsOf(bitmap, Blue).Should().NotBeNull();
-        BoundsOf(bitmap, Magenta).Should().BeNull();
+        Popup(chart).GetAttribute("style").Should().Contain("background-color: var(--nt-color-secondary)");
     }
 
     [Fact]
     public async Task Background_SeriesColorBeatsChartAndTooltipColorBeatsSeries() {
         var seriesLevel = TooltipChart(series: Args(("TooltipBackgroundColor", (NTColor?)NTColor.Secondary)));
         using var seriesBitmap = await HoverAndPaint(seriesLevel, 200, 150);
-        BoundsOf(seriesBitmap, Blue).Should().NotBeNull();
-        BoundsOf(seriesBitmap, Magenta).Should().BeNull();
+        Popup(seriesLevel).GetAttribute("style").Should().Contain("background-color: var(--nt-color-secondary)");
 
         var tooltipLevel = TooltipChart(Args(("BackgroundColor", (NTColor?)NTColor.Tertiary)), Args(("TooltipBackgroundColor", (NTColor?)NTColor.Secondary)));
         using var tooltipBitmap = await HoverAndPaint(tooltipLevel, 200, 150);
-        BoundsOf(tooltipBitmap, Green, 8, new SKRectI(150, 50, 500, 200)).Should().NotBeNull();
-        BoundsOf(tooltipBitmap, Blue).Should().BeNull();
+        Popup(tooltipLevel).GetAttribute("style").Should().Contain("background-color: var(--nt-color-tertiary)");
     }
 
     [Fact]
-    public async Task ShowSeriesLabels_False_ShrinksTheTooltipWidth() {
-        var withLabels = TooltipChart();
-        var withoutLabels = TooltipChart(Args(("ShowSeriesLabels", false)));
-
-        using var a = await HoverAndPaint(withLabels, 200, 150);
-        using var b = await HoverAndPaint(withoutLabels, 200, 150);
-
-        var wide = BoundsOf(a, Magenta)!.Value;
-        var narrow = BoundsOf(b, Magenta)!.Value;
-        (wide.Right - wide.Left).Should().BeGreaterThan((narrow.Right - narrow.Left));
-    }
-
-    // ---------- Material 3 rich tooltip ----------
-
-    private static readonly SKColor LabelInk = new(0x11, 0x11, 0x11);
-
-    [Fact]
-    public async Task Text_IsOpaqueOnSurfaceVariantNotFadedToAlpha() {
-        var chart = TooltipChart();
+    public async Task TextColor_TooltipParameterOverridesTheChart() {
+        var chart = TooltipChart(Args(("TextColor", (NTColor?)NTColor.OnSurface)));
 
         using var bitmap = await HoverAndPaint(chart, 200, 150);
 
-        CountColor(bitmap, LabelInk, 8).Should().BeGreaterThan(20, "header, label and value are drawn at full alpha in OnSurfaceVariant");
+        Popup(chart).GetAttribute("style").Should().Contain("color: var(--nt-color-on-surface);");
     }
 
     [Fact]
-    public async Task Container_HasNoBorderOrHeaderDivider() {
+    public async Task Disposing_RemovesTheTooltipElement() {
         var chart = TooltipChart();
-
-        using var bitmap = await HoverAndPaint(chart, 200, 150);
-        var bounds = BoundsOf(bitmap, Magenta)!.Value;
-
-        for (var y = bounds.Top + 8; y < bounds.Bottom - 8; y++) {
-            IsColor(bitmap.GetPixel(bounds.Left + 4, y), Magenta).Should().BeTrue($"row {y} left of the text must be plain container color");
-        }
-        IsColor(bitmap.GetPixel(bounds.Left, (bounds.Top + bounds.Bottom) / 2), Magenta).Should().BeTrue("there is no outline stroke on the edge");
-    }
-
-    [Fact]
-    public async Task Container_UsesTheMediumCornerRadius() {
-        var chart = TooltipChart();
-
-        using var bitmap = await HoverAndPaint(chart, 200, 150);
-        var bounds = BoundsOf(bitmap, Magenta)!.Value;
-
-        IsColor(bitmap.GetPixel(bounds.Left + 1, bounds.Top + 1), Magenta).Should().BeFalse("a 12px radius cuts the corner");
-        IsColor(bitmap.GetPixel(bounds.Left + 6, bounds.Top + 6), Magenta).Should().BeTrue();
-    }
-
-    [Fact]
-    public async Task Container_CastsALevelTwoShadowBelowItself() {
-        var chart = TooltipChart();
-
-        using var bitmap = await HoverAndPaint(chart, 200, 150);
-        var bounds = BoundsOf(bitmap, Magenta)!.Value;
-        var x = (bounds.Left + bounds.Right) / 2;
-
-        bitmap.GetPixel(x, bounds.Bottom + 3).Red.Should().BeLessThan(250, "the ambient shadow darkens the surface under the tooltip");
-        bitmap.GetPixel(x, bounds.Bottom + 40).Should().Be(SKColors.White, "the shadow is local to the tooltip");
-    }
-
-    [Fact]
-    public async Task Width_IsCappedAtThreeHundredTwentyAndLongTextWraps() {
-        var longText = string.Join(' ', Enumerable.Repeat("measurement", 14));
-        var custom = new TooltipInfo { Header = longText, Lines = [new TooltipLine { Label = "Series", Value = longText, Color = SKColors.Lime }] };
-        Func<NTSeriesTooltipContext<Pt>, TooltipInfo> selector = _ => custom;
-        var chart = TooltipChart(series: Args(("TooltipInfoSelector", selector)));
-
-        // The wrapped tooltip is about 260px tall; a 480px canvas keeps it fully above the pointer whatever the platform's text metrics.
-        using var bitmap = await HoverAndPaint(chart, 400, 440, height: 480);
-        var bounds = BoundsOf(bitmap, Magenta)!.Value;
-
-        (bounds.Right - bounds.Left).Should().BeInRange(250, 321);
-        (bounds.Bottom - bounds.Top).Should().BeGreaterThan(68 + 40, "wrapped text adds rows");
-    }
-
-    [Fact]
-    public async Task RepaintingTheSameHover_IsPixelIdentical() {
-        var chart = TooltipChart();
-        using var surface = await Paint(chart);
-        await Move(chart, 200, 150);
-        await Paint(chart, surface: surface);
-        using var first = Bitmap(surface);
-        await Paint(chart, surface: surface);
-        using var second = Bitmap(surface);
-
-        first.Bytes.Should().Equal(second.Bytes, "cached text blobs must draw exactly the same frame");
-    }
-
-    [Fact]
-    public async Task Disposing_RemovesTheTooltipFromTheFrame() {
-        var chart = TooltipChart();
-        using var surface = await Paint(chart);
-        await Move(chart, 200, 150);
+        using var surface = await HoverAndPaint(chart, 200, 150);
 
         chart.Render(p => p.Add(c => c.ChildContent, Combine(NoAxes(), Recording("a", hit: Hit))));
-        await Paint(chart, surface: surface);
-        using var bitmap = Bitmap(surface);
+        await Paint(chart);
 
-        BoundsOf(bitmap, Magenta).Should().BeNull();
+        chart.FindAll("nt-chart-tooltip.nt-chart-tooltip-rich").Should().BeEmpty();
     }
 
     [Fact]

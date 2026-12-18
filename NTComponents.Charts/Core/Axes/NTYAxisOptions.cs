@@ -343,13 +343,10 @@ public class NTYAxisOptions<TData, TAxisValue> : NTAxisOptions<TData>, INTYAxis<
             return;
         }
 
-        var first = Math.Ceiling(min / spacing) * spacing;
-        var epsilon = spacing / 10000m;
-        for (var tick = first; tick <= max + epsilon; tick += spacing) {
-            if (tick < min - epsilon) {
-                continue;
-            }
-            AddDistinctTick(tick);
+        // A label format coarser than the spacing (N0 across 0 to 1) repeats labels, so widen the spacing until they differ
+        // rather than dropping repeats, which would put a label on the wrong gridline.
+        while (!TryAddLinearTicks(min, max, spacing) && spacing < max - min) {
+            spacing = (decimal)NextNiceSpacing((double)spacing);
         }
 
         if (_cachedTicks.Count == 0) {
@@ -365,6 +362,29 @@ public class NTYAxisOptions<TData, TAxisValue> : NTAxisOptions<TData>, INTYAxis<
 
             _cachedTicks.Add(new AxisTick(tickValue, label));
         }
+    }
+
+    // Fills the ticks at multiples of spacing; returns false as soon as two neighbors share a label.
+    private bool TryAddLinearTicks(decimal min, decimal max, decimal spacing) {
+        _cachedTicks.Clear();
+
+        for (var tick = Math.Ceiling(min / spacing) * spacing; tick <= max + (spacing / 10000m); tick += spacing) {
+            var label = FormatLabel(tick);
+            if (_cachedTicks.Count > 0 && _cachedTicks[^1].Label == label) {
+                return false;
+            }
+
+            _cachedTicks.Add(new AxisTick(tick, label));
+        }
+
+        return true;
+    }
+
+    // The next step in the 1, 2, 5, 10 sequence.
+    private static double NextNiceSpacing(double spacing) {
+        var magnitude = Math.Pow(10, Math.Floor(Math.Log10(spacing)));
+        var residual = Math.Round(spacing / magnitude);
+        return (residual < 2 ? 2 : residual < 5 ? 5 : 10) * magnitude;
     }
 
     private void BuildIntegralTicks(decimal min, decimal max, float plotHeight, float density) {

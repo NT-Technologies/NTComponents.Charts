@@ -15,6 +15,13 @@ public class Axes_Tests : ChartTestBase {
 
     private static Pt[] Span(int count, double step) => Enumerable.Range(0, count).Select(i => new Pt($"P{i}", i * step, i * 10m)).ToArray();
 
+    private static readonly Pt[] UpToOne = [new("A", 0, 1m), new("B", 1, 0m), new("C", 2, 1m)];
+
+    private static List<(object Value, string Label)> Ticks(object axis) {
+        var ticks = (System.Collections.IEnumerable)axis.GetType().GetField("_cachedTicks", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(axis)!;
+        return [.. ticks.Cast<object>().Select(t => (t.GetType().GetProperty("Value")!.GetValue(t)!, (string)t.GetType().GetProperty("Label")!.GetValue(t)!))];
+    }
+
 
     private IRenderedComponent<NTChart<Pt>> DateChart(Pt[]? data = null, IDictionary<string, object>? axis = null) =>
         RenderChart(Combine(XAxis<DateTime>(p => p.Date, axis), Line(data ?? Dated(), x: p => p.Date)));
@@ -213,6 +220,34 @@ public class Axes_Tests : ChartTestBase {
         values.Should().OnlyContain(v => Math.Abs(v / spacing - Math.Round(v / spacing)) < 0.02, "ticks sit on multiples of the spacing");
         values.Min().Should().BeGreaterThanOrEqualTo(-5.01);
         values.Max().Should().BeLessThanOrEqualTo(105.01);
+    }
+
+    [Fact]
+    public async Task HorizontalBarsUpToOne_WithAWholeNumberFormat_LabelEachWholeNumberOnceAtItsValue() {
+        var chart = RenderChart(Combine(XAxis<string>(p => p.Name, Args(("LabelFormat", "{0:N0}"))), Bar(UpToOne, x: p => p.Name, extra: Args(("Orientation", NTChartOrientation.Horizontal)))));
+
+        await Paint(chart);
+
+        Ticks(chart.Instance.XAxis).Should().Equal((0d, "0"), (1d, "1"));
+    }
+
+    [Fact]
+    public async Task HorizontalBarsUpToOne_WithoutAFormat_LabelTicksWithoutFloatingPointNoise() {
+        var chart = RenderChart(Bar(UpToOne, x: p => p.Name, extra: Args(("Orientation", NTChartOrientation.Horizontal))));
+
+        await Paint(chart);
+
+        // Accumulating 0.05 steps would print labels such as 0.15000000000000002.
+        Ticks(chart.Instance.XAxis).Should().HaveCountGreaterThan(2).And.OnlyContain(t => t.Label.Length <= 4);
+    }
+
+    [Fact]
+    public async Task YAxisUpToOne_WithAWholeNumberFormat_PutsEachLabelOnItsOwnValue() {
+        var chart = RenderChart(Combine(YAxis(Args(("LabelFormat", "N0"))), Bar(UpToOne, x: p => p.Name)));
+
+        await Paint(chart);
+
+        Ticks(chart.Instance.YAxis).Should().Equal((0m, "0"), (1m, "1"));
     }
 
     [Fact]
