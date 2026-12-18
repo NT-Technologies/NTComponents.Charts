@@ -77,24 +77,6 @@ public class RobotoDrawing_Tests : BunitContext {
         actualBitmap.Bytes.Should().Equal(expectedBitmap.Bytes);
     }
 
-    [Fact]
-    public void Tooltip_drawings_use_Roboto_Medium_header_Regular_labels_and_Medium_values() {
-        var cut = RenderChart("line");
-        var tooltip = cut.FindComponent<NTTooltip<Point>>().Instance;
-        typeof(NTChart<Point>).GetProperty(nameof(NTChart<Point>.HoveredDataPoint))!.SetValue(cut.Instance, _points[0]);
-        typeof(NTChart<Point>).GetProperty(nameof(NTChart<Point>.HoveredSeries))!.SetValue(cut.Instance, cut.Instance.Series.Single());
-        typeof(NTChart<Point>).GetProperty(nameof(NTChart<Point>.LastMousePosition))!.SetValue(cut.Instance, new SKPoint(200, 200));
-        var info = new SKImageInfo(640, 480);
-        using var surface = SKSurface.Create(info)!;
-        var context = Context(cut.Instance, surface, info);
-
-        tooltip.Render(context, context.TotalArea);
-
-        AssertFont(Font(tooltip, "_headerFont"), 500);
-        AssertFont(Font(tooltip, "_labelFont"), 400);
-        AssertFont(Font(tooltip, "_valueFont"), 500);
-    }
-
     private IRenderedComponent<NTChart<Point>> RenderChart(string kind) {
         var seriesType = kind switch {
             "line" => typeof(NTLineSeries<Point>),

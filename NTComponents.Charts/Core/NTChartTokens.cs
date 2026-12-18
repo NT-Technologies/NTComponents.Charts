@@ -3,7 +3,7 @@ using SkiaSharp;
 namespace NTComponents.Charts.Core;
 
 // Mirrors NTComponents/Styles/_Variables/_typescale.scss ($nt-typescale-baseline, $nt-typescale-emphasized), _corner-radius.scss,
-// _elevation.scss (_nt-elevation-shadows level 2), _motion.scss, Tooltip/NTTooltip.razor.scss (rich) and md.sys.state (material-web v34.0.21).
+// _motion.scss and md.sys.state (material-web v34.0.21).
 // This is the only place chart Material 3 values live.
 internal static class NTChartTokens {
 
@@ -24,16 +24,6 @@ internal static class NTChartTokens {
     /// <summary>Title band: title-medium line height (24) plus 8 spacing.</summary>
     internal const float TitleBand = 32f;
 
-    // ---- Rich tooltip (Tooltip/NTTooltip.razor.scss: $nt-tooltip-rich-*) ----
-    internal const NTCornerRadius TooltipCorner = NTCornerRadius.Medium;
-    internal const float TooltipPaddingBlock = 12f;
-    internal const float TooltipPaddingInline = 16f;
-    internal const float TooltipContentGap = 4f;
-    internal const float TooltipMaxWidth = 320f;
-    internal const float TooltipCursorOffset = 16f;
-    internal const float TooltipKeySize = 8f;
-    internal const float TooltipKeyGap = 8f;
-
     // ---- Legend (filter chip analogue) ----
     internal const NTCornerRadius LegendCorner = NTCornerRadius.Small;
     internal const float LegendRowHeight = 24f;
@@ -48,15 +38,6 @@ internal static class NTChartTokens {
 
     // ---- Axes ----
     internal const float AxisTickLength = 4f;
-
-    // ---- Elevation level 2 (_elevation.scss _nt-elevation-shadows level 2): key 0 1px 2px 0 @30%, ambient 0 2px 6px 2px @15% ----
-    internal const float KeyShadowY = 1f;
-    internal const float KeyShadowBlur = 2f;
-    internal const float KeyShadowAlpha = 0.30f;
-    internal const float AmbientShadowY = 2f;
-    internal const float AmbientShadowBlur = 6f;
-    internal const float AmbientShadowSpread = 2f;
-    internal const float AmbientShadowAlpha = 0.15f;
 
     // Roboto hhea metrics (ascender 1900, descender -500, unitsPerEm 2048). Constants avoid per-frame SKFont.Metrics calls and the WASM metric crash noted in NTPieSeries.
     private const float RobotoAscent = 1900f / 2048f;

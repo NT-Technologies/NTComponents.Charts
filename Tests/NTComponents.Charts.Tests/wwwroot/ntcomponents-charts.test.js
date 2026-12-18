@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { getDevicePixelRatio, getThemeColors, initializeChart } from '../../../NTComponents.Charts/wwwroot/ntcomponents-charts.js';
+import { getDevicePixelRatio, getThemeColors, initializeChart, placeTooltip } from '../../../NTComponents.Charts/wwwroot/ntcomponents-charts.js';
 
 let frames;
 let intersections;
@@ -294,4 +294,25 @@ test('reduced motion is reported at start only when set and again whenever the p
     const before = calls.length;
     motionQuery.dispatchEvent(new Event('change'));
     assert.equal(calls.length, before);
+});
+
+// Tooltips are placed against the browser viewport (here 800 x 600), not the chart canvas.
+test('a rich tooltip sits 16px above and right of the pointer', () => {
+    assert.deepEqual(placeTooltip('rich', 200, 300, 120, 68, 800, 600), [216, 216]);
+});
+
+test('a rich tooltip flips left near the viewport right edge and below near its top edge', () => {
+    assert.deepEqual(placeTooltip('rich', 750, 300, 120, 68, 800, 600), [614, 216]);
+    assert.deepEqual(placeTooltip('rich', 200, 40, 120, 68, 800, 600), [216, 56]);
+});
+
+test('a tooltip larger than the room on either side is kept inside the viewport', () => {
+    assert.deepEqual(placeTooltip('rich', 100, 590, 320, 200, 400, 600), [8, 374]);
+    assert.deepEqual(placeTooltip('rich', 5, 5, 120, 68, 800, 600), [21, 21]);
+});
+
+test('a plain tooltip is centered 12px above the pointer and flips 20px below it', () => {
+    assert.deepEqual(placeTooltip('plain', 400, 300, 100, 24, 800, 600), [350, 264]);
+    assert.deepEqual(placeTooltip('plain', 400, 20, 100, 24, 800, 600), [350, 40]);
+    assert.deepEqual(placeTooltip('plain', 10, 300, 100, 24, 800, 600), [8, 264]);
 });

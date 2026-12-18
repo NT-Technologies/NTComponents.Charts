@@ -4,11 +4,12 @@ using SkiaSharp;
 
 namespace NTComponents.Charts.Tests.Rendering;
 
+// Each chart has a tooltip, which opens as HTML in the top layer, so the frames show the hover state without it.
 public class HoverState_GoldenImage_Tests : GoldenChartTestBase {
     private static readonly GoldenRow[] _monthly = GoldenData.Monthly();
 
     [Fact]
-    public async Task Line_PointerOnDataPoint_RendersHighlightAndTooltip() {
+    public async Task Line_PointerOnDataPoint_RendersHighlight() {
         var chart = Chart(c => c
             .Cartesian<NTLineSeries<GoldenRow>>(_monthly, GoldenSelectors.Category, GoldenSelectors.A, ("Title", "Alpha"), ("PointStyle", PointStyle.Filled))
             .Cartesian<NTLineSeries<GoldenRow>>(_monthly, GoldenSelectors.Category, GoldenSelectors.B, ("Title", "Beta"))
@@ -18,7 +19,7 @@ public class HoverState_GoldenImage_Tests : GoldenChartTestBase {
     }
 
     [Fact]
-    public async Task Bar_PointerInsideBar_RendersHighlightAndTooltip() {
+    public async Task Bar_PointerInsideBar_RendersHighlight() {
         var chart = Chart(c => c
             .Cartesian<NTBarSeries<GoldenRow>>(_monthly, GoldenSelectors.Category, GoldenSelectors.A, ("FadeOtherBarsOnHover", true))
             .Add<NTTooltip<GoldenRow>>());
@@ -27,7 +28,7 @@ public class HoverState_GoldenImage_Tests : GoldenChartTestBase {
     }
 
     [Fact]
-    public async Task Pie_PointerInsideSlice_RendersExplodedSliceAndTooltip() {
+    public async Task Pie_PointerInsideSlice_RendersExplodedSlice() {
         var chart = Chart(c => c
             .Valued<NTPieSeries<GoldenRow>>(GoldenData.Slices(), GoldenSelectors.Category, GoldenSelectors.A, ("ExplosionOnEntry", false))
             .Add<NTTooltip<GoldenRow>>());
@@ -36,7 +37,7 @@ public class HoverState_GoldenImage_Tests : GoldenChartTestBase {
     }
 
     [Fact]
-    public async Task TreeMap_PointerInsideTile_RendersHoverAndTooltip() {
+    public async Task TreeMap_PointerInsideTile_RendersHover() {
         var chart = Chart(c => c
             .Valued<NTTreeMapSeries<GoldenRow>>(GoldenData.Hierarchy(), GoldenSelectors.Category, GoldenSelectors.Weight,
                 ("GroupSelector", (Func<GoldenRow, string?>)(r => r.Group)),
