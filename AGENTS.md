@@ -34,7 +34,7 @@ CI runs the dedicated test project on net10 and net11 in addition to package-con
 - Keep file names aligned to primary type names (for example, `NTLineSeries.cs` for `NTLineSeries<TData>`).
 
 ## Testing Guidelines
-Add chart tests to `Tests/NTComponents.Charts.Tests` and keep them organized by chart feature. Prefer scenario-based tests for:
+`Tests/AGENTS.md` holds the test rules, including when to add CsCheck property tests and SharpFuzz targets; read it whenever you create or change tests. Add chart tests to `Tests/NTComponents.Charts.Tests` and keep them organized by chart feature. Prefer scenario-based tests for:
 - axis scaling and range calculations,
 - hit testing and interaction behavior,
 - rendering/data caching invalidation.
